@@ -21,6 +21,6 @@
     "@types/react-dom": "^19.3.0",
     "concurrently": "^10.1.0",
     "parcel": "^2.16.4",
-    "typescript": "^7.0.0"
+    "typescript": "^7.1.2"
   }
 }
