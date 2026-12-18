@@ -70,8 +70,7 @@
 }
 
 .tools-check {
-  @include row(8px);
+  @include check-label;
   font-size: 12px;
   color: var(--text-dim);
-  cursor: pointer;
 }

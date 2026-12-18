@@ -22,12 +22,11 @@
 }
 
 .url-stream-toggle {
-  @include row(6px);
+  @include check-label(6px);
   display: inline-flex;
   margin-top: 8px;
   font-size: 12px;
   color: var(--text-dim);
-  cursor: pointer;
 }
 
 .search-results {

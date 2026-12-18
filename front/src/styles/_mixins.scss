@@ -89,6 +89,15 @@
   @media (prefers-reduced-motion: reduce) { @content; }
 }
 
+// A label wrapping a checkbox.
+@mixin check-label($gap: 8px) {
+  @include row($gap);
+  cursor: pointer;
+  transition: color 0.15s;
+
+  &:hover { color: var(--text); }
+}
+
 @mixin no-select {
   user-select: none;
   -webkit-user-select: none;
