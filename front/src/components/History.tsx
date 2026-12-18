@@ -22,6 +22,7 @@ import { t, tFmt } from "../i18n";
 import { loadStreamMode } from "../prefs";
 import { TrackRowInfo } from "./TrackRowInfo";
 import { AddToPlaylistMenu } from "./AddToPlaylistMenu";
+import { DeletePlaylistModal } from "./DeletePlaylistModal";
 import { AddToListIcon, CloseIcon, GripIcon, TrashIcon } from "./icons";
 import type { Playlist, Track, TracksPage } from "../types";
 
@@ -62,6 +63,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
   const [renameName, setRenameName] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [deleting, setDeleting] = useState<Playlist | null>(null);
 
   const totalPages = lastPage(total);
   const viewingPlaylist = playlists.find((p) => p.id === viewPlaylist) ?? null;
@@ -242,13 +244,16 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
     });
   }
 
-  async function deleteViewingPlaylist() {
-    if (!viewingPlaylist) return;
-    const playlist = viewingPlaylist;
-    if (!window.confirm(tFmt("history.confirmDeletePlaylist", { name: playlist.name }))) return;
+  async function deletePlaylistConfirmed(playlist: Playlist, withTracks: boolean) {
+    setDeleting(null);
     await report(async () => {
-      await deletePlaylist(playlist.id, onUnauthorized);
-      showToast(`${t("history.playlistDeleted")}: ${playlist.name}`);
+      const { deleted, kept } = await deletePlaylist(playlist.id, withTracks, onUnauthorized);
+      showToast(
+        withTracks
+          ? tFmt("history.playlistDeletedWithTracks", { count: deleted }) +
+              (kept > 0 ? tFmt("history.playlistTracksKept", { count: kept }) : "")
+          : `${t("history.playlistDeleted")}: ${playlist.name}`,
+      );
       if (viewPlaylistRef.current === playlist.id) switchView(null);
     });
   }
@@ -475,7 +480,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
             {viewingPlaylist && (
               <button
                 className="text-btn text-btn-danger"
-                onClick={deleteViewingPlaylist}
+                onClick={() => setDeleting(viewingPlaylist)}
               >
                 {t("history.deletePlaylist")}
               </button>
@@ -667,6 +672,13 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
             {t("history.next")}
           </button>
         </div>
+      )}
+      {deleting && playlists.some((p) => p.id === deleting.id) && (
+        <DeletePlaylistModal
+          playlist={deleting}
+          onConfirm={(withTracks) => deletePlaylistConfirmed(deleting, withTracks)}
+          onCancel={() => setDeleting(null)}
+        />
       )}
     </div>
   );

@@ -217,12 +217,14 @@ export async function renamePlaylist(
   );
 }
 
+/** `withTracks` also deletes its tracks, except those in other playlists. */
 export async function deletePlaylist(
   playlistId: string,
+  withTracks: boolean,
   onUnauthorized?: () => void,
-): Promise<void> {
-  await authOk(
-    playlistPath(playlistId),
+): Promise<{ deleted: number; kept: number }> {
+  return authJson(
+    `${playlistPath(playlistId)}${withTracks ? "?tracks=true" : ""}`,
     "api.deletePlaylistFailed",
     { method: "DELETE" },
     onUnauthorized,
