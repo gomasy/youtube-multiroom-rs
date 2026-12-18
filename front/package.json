@@ -22,5 +22,10 @@
     "concurrently": "^10.1.0",
     "parcel": "^2.16.4",
     "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "@mischnic/json-sourcemap": {
+      "@lezer/lr": "1.4.13"
+    }
   }
 }
