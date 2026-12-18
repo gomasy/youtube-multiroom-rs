@@ -431,7 +431,7 @@ Broadcast frames:
 | POST | `/api/playlists` | Yes | Create a playlist (`name`) |
 | POST | `/api/playlists/reorder` | Yes | Move a playlist within the tab order (`playlist_id`, `new_index`) |
 | PATCH | `/api/playlists/{id}` | Yes | Rename a playlist (`name`) |
-| DELETE | `/api/playlists/{id}` | Yes | Delete a playlist (tracks are kept) |
+| DELETE | `/api/playlists/{id}` | Yes | Delete a playlist (tracks are kept; `?tracks=true` deletes them too, except those another playlist holds) |
 | POST | `/api/playlists/{id}/sync` | Yes | Add what the playlist's YouTube source has gained (`stream` to skip downloading) |
 | POST | `/api/playlists/{id}/tracks` | Yes | Move a track into a playlist (`track_id`) |
 | POST | `/api/playlists/{id}/tracks/bulk` | Yes | Bulk-add tracks (`track_ids`) |

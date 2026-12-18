@@ -5,7 +5,7 @@ use super::{
     written_or_err,
 };
 use crate::state::{AppState, FetchMode, PlaylistJson, PlaylistNameError, ReorderOutcome};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Json;
 use rust_i18n::t;
@@ -78,19 +78,42 @@ pub async fn reorder_playlist(
     Ok(Json(json!({ "status": "ok" })))
 }
 
-/// DELETE /api/playlists/:id
+#[derive(Deserialize)]
+pub struct PlaylistDeleteQuery {
+    /// Also delete its tracks, except those another playlist lists.
+    #[serde(default)]
+    tracks: bool,
+}
+
+/// DELETE /api/playlists/:id?tracks=true
 pub async fn delete_playlist(
     State(state): State<Arc<AppState>>,
     Path(playlist_id): Path<String>,
+    Query(query): Query<PlaylistDeleteQuery>,
 ) -> AppResult<Json<Value>> {
-    if !state.delete_playlist(&playlist_id).await {
-        return Err(AppError::not_found("Playlist not found"));
+    let outcome = if query.tracks {
+        state
+            .delete_playlist_and_tracks(&playlist_id)
+            .await
+            .map_err(|e| {
+                tracing::warn!("Redis error deleting playlist {playlist_id} with tracks: {e}");
+                AppError::internal("Failed to delete playlist")
+            })?
+    } else {
+        state.delete_playlist(&playlist_id).await.then_some((0, 0))
+    };
+    let (deleted, kept) = outcome.ok_or_else(|| AppError::not_found("Playlist not found"))?;
+    // Kept tracks return to the library view; deleted ones may leave devices.
+    if deleted > 0 {
+        state.broadcast_track_removal().await;
+    } else {
+        state.broadcast_playlist_membership().await;
     }
-    // The tracks it held are back in the library view.
-    state.broadcast_playlist_membership().await;
     // The active scope reverts to the full library if it pointed here.
     state.broadcast_active_playlist().await;
-    Ok(Json(json!({ "status": "ok" })))
+    Ok(Json(
+        json!({ "status": "ok", "deleted": deleted, "kept": kept }),
+    ))
 }
 
 #[derive(Deserialize)]

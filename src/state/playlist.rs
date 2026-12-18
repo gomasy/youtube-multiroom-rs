@@ -300,6 +300,35 @@ impl AppState {
         true
     }
 
+    /// Delete a playlist and its tracks, keeping those another playlist lists.
+    /// Returns (deleted, kept), or None if not found. Memberships are read
+    /// before deleting, so a failed read deletes nothing.
+    pub async fn delete_playlist_and_tracks(
+        &self,
+        playlist_id: &str,
+    ) -> redis::RedisResult<Option<(usize, usize)>> {
+        let playlists = self.try_playlists().await?;
+        let memberships = self.try_playlist_memberships(&playlists).await?;
+        let mut track_ids = None;
+        let mut filed = HashSet::new();
+        for (playlist, ids) in playlists.iter().zip(memberships) {
+            if playlist.id == playlist_id {
+                track_ids = Some(ids);
+            } else {
+                filed.extend(ids);
+            }
+        }
+        let Some(track_ids) = track_ids else {
+            return Ok(None);
+        };
+        if !self.delete_playlist(playlist_id).await {
+            return Ok(None);
+        }
+        let (kept, doomed): (Vec<_>, Vec<_>) =
+            track_ids.into_iter().partition(|id| filed.contains(id));
+        Ok(Some((self.remove_tracks(&doomed).await, kept.len())))
+    }
+
     /// Append a track to an existing playlist, moving it to the end if already
     /// present. [`WriteOutcome::Gone`] means the playlist no longer exists: the
     /// check and the mutation are atomic, so a slow background import cannot
@@ -408,19 +437,25 @@ impl AppState {
     /// Each playlist's track ids, in one pipeline round-trip. A failed read
     /// reports every playlist as empty.
     pub(crate) async fn playlist_memberships(&self, playlists: &[Playlist]) -> Vec<Vec<String>> {
+        redis_or!(
+            "reading playlist tracks",
+            self.try_playlist_memberships(playlists).await,
+            vec![Vec::new(); playlists.len()]
+        )
+    }
+
+    async fn try_playlist_memberships(
+        &self,
+        playlists: &[Playlist],
+    ) -> redis::RedisResult<Vec<Vec<String>>> {
         if playlists.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let mut pipe = redis::pipe();
         for playlist in playlists {
             pipe.lrange(playlist_key(&playlist.id), 0, -1);
         }
-        let mut conn = self.redis.clone();
-        redis_or!(
-            "reading playlist tracks",
-            pipe.query_async(&mut conn).await,
-            vec![Vec::new(); playlists.len()]
-        )
+        pipe.query_async(&mut self.redis.clone()).await
     }
 
     /// Every track id some playlist holds.
