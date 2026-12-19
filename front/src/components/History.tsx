@@ -158,7 +158,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
           {submitLabel}
         </button>
         <button className="text-btn" onClick={onCancel}>
-          {t("history.cancel")}
+          {t("common.cancel")}
         </button>
       </span>
     );
