@@ -23,6 +23,7 @@ import { loadStreamMode } from "../prefs";
 import { TrackRowInfo } from "./TrackRowInfo";
 import { AddToPlaylistMenu } from "./AddToPlaylistMenu";
 import { DeletePlaylistModal } from "./DeletePlaylistModal";
+import { useConfirm } from "./ConfirmModal";
 import { AddToListIcon, CloseIcon, GripIcon, TrashIcon } from "./icons";
 import type { Playlist, Track, TracksPage } from "../types";
 
@@ -64,6 +65,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
   const [renameName, setRenameName] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [deleting, setDeleting] = useState<Playlist | null>(null);
+  const [confirmDialog, confirm] = useConfirm();
 
   const totalPages = lastPage(total);
   const viewingPlaylist = playlists.find((p) => p.id === viewPlaylist) ?? null;
@@ -194,7 +196,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
   }
 
   async function deleteTrack(track: Track) {
-    if (!window.confirm(tFmt("history.confirmDeleteTrack", { title: track.title }))) return;
+    if (!(await confirm("history.confirmDeleteTrack", { title: track.title }, t("history.delete")))) return;
     await report(async () => {
       await apiDeleteTrack(track.id, onUnauthorized);
       onTrackDeleted(track.id);
@@ -205,10 +207,11 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
 
   async function removeTrackFromView(track: Track) {
     if (!viewPlaylist || !viewingPlaylist) return;
-    if (!window.confirm(tFmt("history.confirmRemoveFromPlaylist", {
-      title: track.title,
-      playlist: viewingPlaylist.name,
-    }))) return;
+    if (!(await confirm(
+      "history.confirmRemoveFromPlaylist",
+      { title: track.title, playlist: viewingPlaylist.name },
+      t("history.removeFromPlaylist"),
+    )) || viewPlaylistRef.current !== viewPlaylist) return;
     await report(async () => {
       await removeFromPlaylist(viewPlaylist, track.id, onUnauthorized);
       refetch();
@@ -298,8 +301,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
 
   /**
    * Removes from the open playlist, or deletes from the library when none is
-   * open. The view is re-checked after each await, since the user may have
-   * switched.
+   * open. The view is re-checked after each await, since it may have changed.
    */
   async function bulkRemove() {
     if (selected.size === 0) return;
@@ -309,13 +311,15 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
     // nothing rather than fall through to deleting from the library.
     if (viewPlaylist !== null && playlist === null) return;
 
+    const count = trackIds.length;
     const confirmed = playlist
-      ? window.confirm(tFmt("history.confirmBulkRemoveFromPlaylist", {
-          count: trackIds.length,
-          playlist: playlist.name,
-        }))
-      : window.confirm(tFmt("history.confirmBulkDelete", { count: trackIds.length }));
-    if (!confirmed) return;
+      ? await confirm(
+          "history.confirmBulkRemoveFromPlaylist",
+          { count, playlist: playlist.name },
+          t("history.removeFromPlaylist"),
+        )
+      : await confirm("history.confirmBulkDelete", { count }, t("history.delete"));
+    if (!confirmed || viewPlaylistRef.current !== viewPlaylist) return;
 
     await report(async () => {
       if (playlist) {
@@ -359,9 +363,14 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
 
   async function bulkRelease() {
     if (selected.size === 0) return;
-    if (!window.confirm(tFmt("history.confirmBulkRelease", { count: selected.size }))) return;
+    const trackIds = Array.from(selected);
+    if (!(await confirm(
+      "history.confirmBulkRelease",
+      { count: trackIds.length },
+      t("history.bulkRelease"),
+    ))) return;
     await report(async () => {
-      const data = await releaseTracks(Array.from(selected), onUnauthorized);
+      const data = await releaseTracks(trackIds, onUnauthorized);
       showToast(
         data.released === 0
           ? t("history.nothingToRelease")
@@ -680,6 +689,7 @@ export function History({ active, initialData, refreshKey, currentTrack, playlis
           onCancel={() => setDeleting(null)}
         />
       )}
+      {confirmDialog}
     </div>
   );
 }

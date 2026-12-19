@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { t } from "../i18n";
+import { t, tFmt } from "../i18n";
 
 interface Props {
   title: string;
@@ -43,4 +43,42 @@ export function ConfirmModal({ title, children, confirmLabel, onConfirm, onCance
       </div>
     </dialog>
   );
+}
+
+interface Pending {
+  key: string;
+  params: Record<string, string | number>;
+  confirmLabel: string;
+  resolve: (ok: boolean) => void;
+}
+
+/** Awaitable confirm titled by `key`, explained by `key + "Hint"`; render the returned element. */
+export function useConfirm() {
+  const [pending, setPending] = useState<Pending | null>(null);
+
+  const confirm = (key: string, params: Pending["params"], confirmLabel: string) =>
+    new Promise<boolean>((resolve) =>
+      setPending((prev) => {
+        prev?.resolve(false);
+        return { key, params, confirmLabel, resolve };
+      }),
+    );
+
+  const settle = (ok: boolean) => {
+    pending?.resolve(ok);
+    setPending(null);
+  };
+
+  const dialog = pending && (
+    <ConfirmModal
+      title={tFmt(pending.key, pending.params)}
+      confirmLabel={pending.confirmLabel}
+      onConfirm={() => settle(true)}
+      onCancel={() => settle(false)}
+    >
+      <p>{t(`${pending.key}Hint`)}</p>
+    </ConfirmModal>
+  );
+
+  return [dialog, confirm] as const;
 }
